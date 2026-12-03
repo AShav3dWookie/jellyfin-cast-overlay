@@ -1,7 +1,7 @@
 ---
 name: "Cast Overlay"
 guid: "0c59cd6c-1dee-4578-82a2-b9f377548402"
-version: "1.0.0.0"
+version: "1.0.1.0"
 targetAbi: "12.3.0.0"
 framework: "net10.0"
 overview: "Show the cast of what you're watching when you pause"
@@ -14,4 +14,4 @@ owner: "AShav3dWookie"
 artifacts:
 - "Jellyfin.Plugin.CastOverlay.dll"
 changelog: >
-  Initial release.
+  Long cast lists continue in a new column instead of being cut off at the bottom of the screen.

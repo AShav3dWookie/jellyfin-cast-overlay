@@ -128,12 +128,43 @@ describe('render', () => {
         assert.ok(node.classList.contains('castOverlay-right'));
     });
 
+    it('starts as a single column', () => {
+        const node = overlay.render(doc, response(), urlFor);
+        assert.equal(node.querySelector('.castOverlay-list').style.gridTemplateRows, 'repeat(2, auto)');
+    });
+
     it('treats metadata as text, not HTML', () => {
         const r = response({ ItemName: '<img src=x onerror=alert(1)>', Cast: [{ Name: '<b>Bold</b>', Role: '<i>x</i>' }] });
         const node = overlay.render(doc, r, urlFor);
 
         assert.equal(node.querySelectorAll('b, i, .castOverlay-title img').length, 0);
         assert.equal(node.querySelector('.castOverlay-name').textContent, '<b>Bold</b>');
+    });
+});
+
+describe('columnRows', () => {
+    // Rows of 50px with 10px gaps: 590px holds 10 rows.
+    it('keeps one column when everyone fits', () => {
+        assert.equal(overlay.columnRows(8, 590, 50, 10, 5), 8);
+    });
+
+    it('starts a new column at the bottom, balancing the columns', () => {
+        assert.equal(overlay.columnRows(12, 590, 50, 10, 5), 6);
+        assert.equal(overlay.columnRows(11, 590, 50, 10, 5), 6);
+        assert.equal(overlay.columnRows(25, 590, 50, 10, 5), 9);
+    });
+
+    it('uses only as many columns as fit across the screen', () => {
+        assert.equal(overlay.columnRows(30, 590, 50, 10, 2), 15);
+    });
+
+    it('always allows at least one row', () => {
+        assert.equal(overlay.columnRows(3, 20, 50, 10, 5), 1);
+        assert.equal(overlay.columnRows(3, 20, 50, 10, 0), 3);
+    });
+
+    it('stays a single column when nothing can be measured', () => {
+        assert.equal(overlay.columnRows(4, 0, 0, 0, 1), 4);
     });
 });
 

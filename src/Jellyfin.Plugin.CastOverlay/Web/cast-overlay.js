@@ -15,18 +15,26 @@
     var IMAGE_SIZE = 128;
     var HEADER_GAP = 12;
 
+    // The panel is as wide as its columns. The list fills down, then across into new columns;
+    // layoutColumns() sets how many rows fit. The fade is a fixed length so every column stays
+    // on the dark part of the gradient.
     var STYLES = [
-        '#castOverlay{position:fixed;top:0;bottom:0;left:0;width:min(26em,45vw);box-sizing:border-box;',
-        'padding:5em 2em 9em;display:flex;flex-direction:column;pointer-events:none;color:#fff;',
-        'background:linear-gradient(to right,rgba(0,0,0,.85),rgba(0,0,0,.55) 65%,rgba(0,0,0,0));',
+        '#castOverlay{position:fixed;top:0;bottom:0;left:0;max-width:100vw;box-sizing:border-box;',
+        'padding:5em 2em 9em;display:flex;flex-direction:column;pointer-events:none;color:#fff;overflow:hidden;',
+        'background:linear-gradient(to right,rgba(0,0,0,.85),rgba(0,0,0,.55) calc(100% - 9em),rgba(0,0,0,0));',
         'opacity:0;transition:opacity .35s ease;text-shadow:0 1px 3px rgba(0,0,0,.6)}',
         '#castOverlay.castOverlay-right{left:auto;right:0;text-align:right;',
-        'background:linear-gradient(to left,rgba(0,0,0,.85),rgba(0,0,0,.55) 65%,rgba(0,0,0,0))}',
+        'background:linear-gradient(to left,rgba(0,0,0,.85),rgba(0,0,0,.55) calc(100% - 9em),rgba(0,0,0,0))}',
         '#castOverlay.castOverlay-visible{opacity:1}',
+        // Zero intrinsic width: a long title wraps to the columns' width instead of widening the panel.
+        '.castOverlay-heading,.castOverlay-title{width:0;min-width:100%}',
         '.castOverlay-heading{margin:0;font-size:.8em;font-weight:600;letter-spacing:.14em;text-transform:uppercase;opacity:.7}',
         '.castOverlay-title{margin:.2em 0 1em;font-size:1.35em;font-weight:600;line-height:1.2}',
-        '.castOverlay-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.8em;overflow:hidden}',
-        '.castOverlay-member{display:flex;align-items:center;gap:.9em;min-width:0}',
+        '.castOverlay-list{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;',
+        'grid-auto-columns:min(22em,calc(45vw - 4em));gap:.8em 2em;overflow:hidden}',
+        // Right-hand panel: the first column sits against the screen edge.
+        '.castOverlay-right .castOverlay-list{direction:rtl}',
+        '.castOverlay-member{display:flex;align-items:center;gap:.9em;min-width:0;direction:ltr}',
         '.castOverlay-right .castOverlay-member{flex-direction:row-reverse}',
         '.castOverlay-photo{flex:none;width:3.2em;height:3.2em;border-radius:50%;object-fit:cover;',
         'background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-weight:600;text-shadow:none}',
@@ -34,7 +42,8 @@
         '.castOverlay-name,.castOverlay-role{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
         '.castOverlay-name{font-weight:600}',
         '.castOverlay-role{font-size:.9em;opacity:.75}',
-        '@media (max-width:600px){#castOverlay{width:75vw;font-size:.85em;padding:4em 1em 7em}}',
+        '@media (max-width:600px){#castOverlay{font-size:.85em;padding:4em 1em 7em}',
+        '.castOverlay-list{grid-auto-columns:calc(75vw - 2em)}}',
         '@media (prefers-reduced-motion:reduce){#castOverlay{transition:none}}'
     ].join('');
 
@@ -111,9 +120,68 @@
             item.appendChild(text);
             list.appendChild(item);
         });
+        // One column until layoutColumns() measures the screen.
+        setRows(list, response.Cast.length);
         overlay.appendChild(list);
 
         return overlay;
+    }
+
+    function setRows(list, rows) {
+        list.style.gridTemplateRows = 'repeat(' + Math.max(1, rows) + ', auto)';
+    }
+
+    /**
+     * How many rows to lay the cast out in: as many as fit in the height, spread evenly over the
+     * columns needed (12 people with room for 10 makes two columns of 6, not 10 and 2). If even
+     * maxColumns can't hold everyone, the columns run past the bottom and the rest is clipped.
+     */
+    function columnRows(count, availableHeight, rowHeight, rowGap, maxColumns) {
+        if (count <= 0) {
+            return 1;
+        }
+
+        var fit = rowHeight > 0 ? Math.floor((availableHeight + rowGap) / (rowHeight + rowGap)) : count;
+        fit = Math.max(1, fit);
+        if (fit >= count) {
+            return count;
+        }
+
+        var columns = Math.min(Math.ceil(count / fit), Math.max(1, maxColumns));
+        return Math.ceil(count / columns);
+    }
+
+    /** Sets the list's rows from the space the inserted overlay actually has. */
+    function layoutColumns(doc, overlay) {
+        var list = overlay.querySelector('.castOverlay-list');
+        if (!list || list.children.length === 0) {
+            return;
+        }
+
+        // Measure from a single column, whatever the last layout was.
+        setRows(list, list.children.length);
+
+        var win = doc.defaultView;
+        var overlayStyle = win.getComputedStyle(overlay);
+        var listStyle = win.getComputedStyle(list);
+        var rowGap = parseFloat(listStyle.rowGap) || 0;
+        var columnGap = parseFloat(listStyle.columnGap) || 0;
+
+        var rowHeight = 0;
+        for (var i = 0; i < list.children.length; i++) {
+            rowHeight = Math.max(rowHeight, list.children[i].offsetHeight);
+        }
+
+        // The overlay is position:fixed, so it is the list's offsetParent.
+        var available = overlay.clientHeight - (parseFloat(overlayStyle.paddingBottom) || 0) - list.offsetTop;
+
+        var columnWidth = list.children[0].offsetWidth;
+        var horizontalPadding = (parseFloat(overlayStyle.paddingLeft) || 0) + (parseFloat(overlayStyle.paddingRight) || 0);
+        var maxColumns = columnWidth > 0
+            ? Math.floor((doc.documentElement.clientWidth - horizontalPadding + columnGap) / (columnWidth + columnGap))
+            : 1;
+
+        setRows(list, columnRows(list.children.length, available, rowHeight, rowGap, maxColumns));
     }
 
     /**
@@ -228,6 +296,8 @@
             overlay.style.paddingTop = (headerBottom + HEADER_GAP) + 'px';
         }
 
+        layoutColumns(doc, overlay);
+
         // Force a style flush so the opacity transition runs.
         void overlay.offsetWidth;
         overlay.classList.add('castOverlay-visible');
@@ -291,6 +361,12 @@
         }
 
         new win.MutationObserver(scan).observe(doc.body, { childList: true, subtree: true });
+        win.addEventListener('resize', function () {
+            var overlay = doc.getElementById(OVERLAY_ID);
+            if (overlay) {
+                layoutColumns(doc, overlay);
+            }
+        });
         scan();
         win.__castOverlayLoaded = true;
         console.debug('[CastOverlay] client script loaded');
@@ -300,6 +376,7 @@
         initials: initials,
         imageUrl: imageUrl,
         render: render,
+        columnRows: columnRows,
         createController: createController,
         fetchNowPlaying: fetchNowPlaying,
         init: init
